@@ -1,0 +1,30 @@
+const T=require('../mktest.js')(__dirname);const {ctx}=T;
+T.eq('word count',ctx.wordCount(' a  b c '),3);T.eq('word count empty',ctx.wordCount(''),0);
+T.eq('passes when all rules hold',ctx.check({must:['30 days'],mustNot:['guarantee'],maxWords:10},'Returns within 30 days.'),[]);
+T.eq('must is case-insensitive',ctx.check({must:['Sorry']},'we are SORRY'),[]);
+T.eq('missing required text',ctx.check({must:['tracking']},'on its way'),['Missing "tracking".']);
+T.eq('forbidden text',ctx.check({mustNot:['calm down']},'Please calm down'),['Contains "calm down".']);
+T.eq('too long',ctx.check({maxWords:3},'one two three four'),['Too long: 4 words, limit 3.']);
+T.eq('empty output',ctx.check({must:['x']},''),['No output.']);T.eq('missing output',ctx.check({must:['x']},undefined),['No output.']);
+T.eq('valid json with keys',ctx.check({json:true,keys:['a']},'{"a":1}'),[]);
+T.eq('invalid json',ctx.check({json:true},'not json'),['Not valid JSON.']);
+T.eq('json missing key',ctx.check({json:true,keys:['a','b']},'{"a":1}'),['JSON is missing key "b".']);
+T.eq('several failures at once',ctx.check({must:['x'],mustNot:['y'],maxWords:1},'y y').length,3);
+// scoring
+const cases=JSON.parse(ctx.SAMPLE_INPUTS[0]);
+const A=ctx.score(cases,JSON.parse(ctx.SAMPLE_INPUTS[1])),B=ctx.score(cases,JSON.parse(ctx.SAMPLE_INPUTS[2]));
+T.eq('prompt A passes one case',A.passed,1);T.eq('prompt A passes the json case',A.rows[2].pass,true);
+T.eq('prompt B passes three cases',B.passed,3);T.eq('prompt B fails the json case',B.rows[2].pass,false);
+T.near('rates',B.rate,0.75);
+const r=ctx.compare(cases,JSON.parse(ctx.SAMPLE_INPUTS[1]),JSON.parse(ctx.SAMPLE_INPUTS[2]));
+T.eq('winner is B',r.winner,'B');T.eq('B fixed three',r.fixed,['refund-window','order-status','angry-customer']);T.eq('B broke the json case',r.broke,['json-reply']);
+T.eq('tie',ctx.compare([{id:'a',must:['x']}],{a:'x'},{a:'x'}).winner,'tie');
+T.eq('A wins',ctx.compare([{id:'a',must:['x']}],{a:'x'},{a:'y'}).winner,'A');
+T.eq('no cases scores zero',ctx.score([],{}).rate,0);
+// run
+const out=ctx.run(ctx.SAMPLE_INPUTS);T.eq('five stats',out.stats.length,5);T.eq('winner stat',out.stats[2][1],'B');
+T.eq('regression is flagged',out.items[0].sev,'high');T.truthy('regression names the case',out.items[0].title.indexOf('json-reply')>-1);
+T.eq('table row per case',out.table.rows.length,4);T.eq('table shows the first failure',out.table.rows[0][1],'Contains "guarantee".');
+T.eq('no regressions is ok',ctx.run([JSON.stringify([{id:'a',must:['x']}]),'{"a":"x"}','{"a":"x"}']).items[0].sev,'ok');
+T.truthy('bad json',ctx.run(['{x','{}','{}']).error.indexOf('valid JSON')>-1);T.truthy('empty cases',ctx.run(['[]','{}','{}']).error.indexOf('non-empty')>-1);
+T.done();
